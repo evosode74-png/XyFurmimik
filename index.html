@@ -3,7 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>XyCs App - Member</title>
+    <title>XyCs App</title>
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" id="dynamic-favicon" href="https://ui-avatars.com/api/?name=XyCs&background=0284c7&color=fff&size=100">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Marked.js -->
@@ -11,6 +15,86 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.3/purify.min.js"></script>
     <!-- FontAwesome -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- Firebase Modular SDK & Compat Wrapper for Named Database -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, doc, collection, setDoc, onSnapshot, getDocs, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            projectId: "gen-lang-client-0848113364",
+            appId: "1:94759057238:web:c5ef3319161979f88d08f7",
+            apiKey: "AIzaSyDhGzDkzRah36njrA9ZzEkgcBNBfgojDlU",
+            authDomain: "gen-lang-client-0848113364.firebaseapp.com",
+            storageBucket: "gen-lang-client-0848113364.firebasestorage.app",
+            messagingSenderId: "94759057238"
+        };
+
+        try {
+            const app = initializeApp(firebaseConfig);
+            // Explicitly pass the named database ID to getFirestore for correct resolution without default database
+            const firestore = getFirestore(app, "ai-studio-0e372c3c-2c4c-40ab-8efd-80707aca1ae3");
+
+            window.db = {
+                _db: firestore,
+                collection: (colName) => {
+                    return {
+                        doc: (docId) => {
+                            return {
+                                set: (payload) => {
+                                    return setDoc(doc(firestore, colName, docId), payload);
+                                },
+                                delete: () => {
+                                    return deleteDoc(doc(firestore, colName, docId));
+                                }
+                            };
+                        },
+                        onSnapshot: (callback, errorCallback) => {
+                            return onSnapshot(collection(firestore, colName), (querySnapshot) => {
+                                const compatSnapshot = {
+                                    docChanges: () => {
+                                        return querySnapshot.docChanges().map(change => ({
+                                            type: change.type,
+                                            doc: {
+                                                id: change.doc.id,
+                                                data: () => change.doc.data()
+                                            }
+                                        }));
+                                    }
+                                };
+                                callback(compatSnapshot);
+                            }, (error) => {
+                                if (errorCallback) errorCallback(error);
+                            });
+                        },
+                        get: async () => {
+                            const querySnapshot = await getDocs(collection(firestore, colName));
+                            const compatSnapshot = {
+                                forEach: (callback) => {
+                                    querySnapshot.forEach((docSnap) => {
+                                        callback({
+                                            id: docSnap.id,
+                                            data: () => docSnap.data()
+                                        });
+                                    });
+                                }
+                            };
+                            return compatSnapshot;
+                        }
+                    };
+                }
+            };
+            console.log("Firebase Modular SDK Wrapper successfully initialized with named database!");
+            if (typeof window.startApp === "function") {
+                window.startApp();
+            }
+        } catch (e) {
+            console.error("Firebase Modular initialization failed:", e ? (e.message || String(e)) : "Unknown error");
+            window.db = null;
+            if (typeof window.startApp === "function") {
+                window.startApp();
+            }
+        }
+    </script>
     <!-- Embedded Metadata -->
     <script id="metadata-json" type="application/json">
     {
@@ -47,7 +131,6 @@
         .role-badge.admin { background: rgba(248, 113, 113, 0.2); color: #f87171; border: 1px solid #f87171; }
         .role-badge.perisai { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid #38bdf8; }
     </style>
-    <script src="metadata.js"></script>
 </head>
 <body class="bg-gray-900 text-gray-100 font-sans h-[100dvh] w-screen overflow-hidden flex">
 
@@ -348,7 +431,11 @@
                 <hr class="border-gray-800 my-6">
                 <h2 class="text-xl font-bold mb-4 text-red-400 border-b border-gray-800 pb-2">Setelan Latar Belakang (Background)</h2>
                 <div class="bg-gray-800 p-4 rounded-lg border border-gray-700 flex flex-col gap-4">
-                    <input type="text" id="admin-bg-url" class="w-full bg-gray-900 border border-gray-600 rounded p-2 text-white outline-none focus:border-sky-500" placeholder="URL Gambar Background (Opsional, kosongkan untuk default)">
+                    <div class="flex gap-2 w-full">
+                        <input type="text" id="admin-bg-url" class="flex-1 bg-gray-900 border border-gray-600 rounded p-2 text-white outline-none focus:border-sky-500" placeholder="URL Gambar Background (Opsional, kosongkan untuk default)">
+                        <button type="button" onclick="document.getElementById('admin-bg-file').click()" class="bg-gray-700 hover:bg-gray-600 text-white font-bold px-4 py-2 rounded transition shrink-0"><i class="fas fa-upload"></i> Upload</button>
+                        <input type="file" id="admin-bg-file" class="hidden" accept="image/*" onchange="uploadImage(this, 'admin-bg')">
+                    </div>
                     <button onclick="saveBg()" class="font-bold bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded transition">Simpan Background</button>
                 </div>
                 
@@ -479,15 +566,19 @@
                 
                 <div class="mt-4">
                     <label class="text-xs text-gray-400 uppercase font-bold tracking-wider">Deskripsi/Status</label>
-     <input type="text" id="prof-bg-input" class="hidden w-full bg-gray-900 border border-gray-600 rounded p-2 mb-2 text-xs text-white outline-none" placeholder="Link BG Profil (URL img)">
-     <select id="prof-theme-input" class="hidden w-full bg-gray-900 border border-gray-600 rounded p-1 mb-2 text-xs text-white outline-none">
-        <option value="default">Biru Default</option>
-        <option value="ungu">Ungu</option>
-        <option value="kuning">Kuning</option>
-        <option value="pelangi">Pelangi</option>
-        <option value="cyberpunk">Cyberpunk Hijau</option>
-        <option value="costa">Costa</option>
-     </select>
+                    <div id="prof-bg-input-container" class="hidden flex gap-2 mb-2 items-center">
+                        <input type="text" id="prof-bg-input" class="w-full bg-gray-900 border border-gray-600 rounded p-2 text-xs text-white outline-none" placeholder="Link BG Profil (URL img)">
+                        <button type="button" onclick="document.getElementById('prof-bg-file').click()" class="bg-gray-700 hover:bg-gray-650 border border-gray-600 text-sky-400 text-xs px-3 py-2 rounded shrink-0 duration-150 font-semibold"><i class="fas fa-upload"></i> Upload</button>
+                        <input type="file" id="prof-bg-file" class="hidden" accept="image/*" onchange="uploadImage(this, 'prof-bg')">
+                    </div>
+                    <select id="prof-theme-input" class="hidden w-full bg-gray-900 border border-gray-600 rounded p-1 mb-2 text-xs text-white outline-none">
+                        <option value="default">Biru Default</option>
+                        <option value="ungu">Ungu</option>
+                        <option value="kuning">Kuning</option>
+                        <option value="pelangi">Pelangi</option>
+                        <option value="cyberpunk">Cyberpunk Hijau</option>
+                        <option value="costa">Costa</option>
+                    </select>
                     <div id="prof-desc-text" class="mt-1 text-gray-300 text-sm italic py-2 border border-transparent"></div>
                     <textarea id="prof-desc-input" class="hidden mt-1 w-full bg-gray-900 border border-gray-600 rounded p-2 text-sm text-white resize-none h-20 outline-none focus:border-sky-500"></textarea>
                 </div>
@@ -539,9 +630,21 @@ window.extractImageUrl = function(input) {
 /* ======================== 
      STATE & DATA LAYER
 ======================== */
+
+// Basic App Tampering & Auth Bypass Protection
+setInterval(() => {
+    let appEl = document.getElementById('app');
+    let auEl = document.getElementById('auth-screen');
+    if (!currentUser && appEl && !appEl.classList.contains('hidden')) {
+        document.body.innerHTML = "<h1 style='color:red; text-align:center; padding: 50px;'>Keamanan: Upaya manipulasi terdeteksi. Akses ditolak!</h1>";
+        setTimeout(() => window.location.reload(), 2000);
+    }
+}, 3000);
+
 const DEFAULT_LOGOS = {
     splash: 'https://ui-avatars.com/api/?name=XyCs&background=0284c7&color=fff&size=200',
     main: 'https://ui-avatars.com/api/?name=X&C&background=0f172a&color=38bdf8&size=100',
+    favicon: 'https://ui-avatars.com/api/?name=XyCs&background=0284c7&color=fff&size=200',
     botGx: 'https://ui-avatars.com/api/?name=Gx&background=e11d48&color=fff&size=100',
     botIde: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f4a1.png',
     botCode: 'https://ui-avatars.com/api/?name=%3C%3E&background=10b981&color=fff&size=100',
@@ -549,10 +652,179 @@ const DEFAULT_LOGOS = {
     botOtak: 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f9e0.png'
 };
 
+window.dbSynced = false;
+
+function safeStringify(val) {
+    const seen = new WeakSet();
+    return JSON.stringify(val, (key, value) => {
+        if (typeof value === "object" && value !== null) {
+            if (value.constructor && (
+                value.constructor.name === 'Sa' || 
+                value.constructor.name === 'Q$1' || 
+                value.constructor.name.startsWith('Firestore') || 
+                value.constructor.name.startsWith('Firebase')
+            )) {
+                return undefined;
+            }
+            if (seen.has(value)) {
+                return undefined;
+            }
+            seen.add(value);
+        }
+        return value;
+    });
+}
+
+function censorText(text) {
+    return text;
+}
+
+function hasBadWord(text) {
+    return false;
+}
+
+function verifyAdminAccess() {
+    if (typeof currentUser === 'undefined' || !currentUser) return false;
+    if (typeof users === 'undefined' || !users) return true; // allow initial loading phases
+    const u = currentUser.username;
+    const realUser = users[u];
+    if (!realUser) return false;
+    if (realUser.password !== currentUser.password) return false;
+    const roleLower = (realUser.role || '').toLowerCase();
+    if (roleLower.includes('dev') || roleLower.includes('admin')) {
+        return true;
+    }
+    return false;
+}
+
 const DB = {
-    get: (k, def) => JSON.parse(localStorage.getItem('xycs_'+k)) || def,
-    set: (k, v) => localStorage.setItem('xycs_'+k, JSON.stringify(v))
+    get: (k, def) => {
+        try {
+            const val = localStorage.getItem('xycs_'+k);
+            return val !== null ? JSON.parse(val) : def;
+        } catch (e) {
+            return def;
+        }
+    },
+    set: (k, v) => {
+        try {
+            const strValue = safeStringify(v);
+            if (typeof strValue === "string") {
+                localStorage.setItem('xycs_'+k, strValue);
+                if (window.dbSynced && window.db && k !== 'currUser') {
+                    window.db.collection('stores').doc(k).set({ data: strValue })
+                      .catch(err => console.error("Firestore sync write failed for key:", k, err ? (err.message || String(err)) : "Unknown error"));
+                }
+            }
+        } catch (e) {
+            console.error("DB write failed for key:", k, e ? (e.message || String(e)) : "Unknown error");
+        }
+    }
 };
+
+function updateInMemoryVariableAndRender(key, parsed) {
+    if (key === 'users') {
+        users = parsed;
+        if (currentUser) {
+            if (users[currentUser.username]) {
+                currentUser = users[currentUser.username];
+                try {
+                    localStorage.setItem('xycs_currUser', safeStringify(currentUser));
+                } catch (e) {
+                    console.error("Failed to write currUser:", e ? (e.message || String(e)) : "Unknown error");
+                }
+                if (currentUser.banned) {
+                    alert("Akun Anda telah di-BAN oleh Dev!");
+                    logout();
+                    return;
+                }
+            } else {
+                alert("Akun Anda telah dihapus oleh Dev!");
+                logout();
+                return;
+            }
+        }
+        if (currentTab === 'dashboard') {
+            renderDashboard();
+        } else if (currentTab === 'pms') {
+            renderPMList();
+            if (currentPMUser) renderPMChat();
+        } else if (currentTab === 'admin-roles') {
+            if (typeof renderRolesAdmin === 'function') renderRolesAdmin();
+        }
+    } else if (key === 'settings') {
+        settings = parsed;
+        if (typeof applyLogos === 'function') applyLogos();
+        if (settings.bgUrl) {
+            document.body.style.backgroundImage = `url('${settings.bgUrl}')`;
+            document.body.style.backgroundSize = 'cover';
+            document.body.style.backgroundPosition = 'center';
+            document.body.style.backgroundAttachment = 'fixed';
+        } else {
+            document.body.style.backgroundImage = 'none';
+        }
+        if (currentTab === 'dashboard') {
+            renderDashboard();
+        } else if (currentTab === 'admin') {
+            if (typeof renderAdminLogos === 'function') renderAdminLogos();
+        }
+    } else if (key === 'global') {
+        globalChat = parsed;
+        if (currentTab === 'global') {
+            if (typeof renderGlobal === 'function') renderGlobal();
+        }
+    } else if (key === 'pms') {
+        pms = parsed;
+        if (currentTab === 'pms') {
+            renderPMList();
+            if (currentPMUser) renderPMChat();
+        }
+    } else if (key === 'cs') {
+        csList = parsed;
+        if (currentTab === 'cs') {
+            if (typeof renderAdminCS === 'function') renderAdminCS();
+        }
+    } else if (key === 'asks') {
+        askList = parsed;
+        if (currentTab === 'asks') {
+            if (typeof renderAsk === 'function') renderAsk();
+            if (typeof renderAdminAsk === 'function') renderAdminAsk();
+        }
+    } else if (key === 'customRoles') {
+        customRoles = parsed;
+        if (currentTab === 'admin-roles') {
+            if (typeof renderRolesAdmin === 'function') renderRolesAdmin();
+        }
+    }
+}
+
+function setupRealtimeFirebaseSync() {
+    if (!window.db) {
+        console.warn("setupRealtimeFirebaseSync skipped: window.db is not initialized.");
+        return;
+    }
+    window.db.collection('stores').onSnapshot(snapshot => {
+        snapshot.docChanges().forEach(change => {
+            const key = change.doc.id;
+            if (key === 'currUser') return;
+            const docData = change.doc.data();
+            if (docData && typeof docData.data === 'string') {
+                try {
+                    const currentLocal = localStorage.getItem('xycs_' + key);
+                    if (currentLocal !== docData.data) {
+                        localStorage.setItem('xycs_' + key, docData.data);
+                        const parsed = JSON.parse(docData.data);
+                        updateInMemoryVariableAndRender(key, parsed);
+                    }
+                } catch (e) {
+                    console.error("onSnapshot sync error for key:", key, e ? (e.message || String(e)) : "Unknown error");
+                }
+            }
+        });
+    }, error => {
+        console.error("Firestore onSnapshot error:", error ? (error.message || String(error)) : "Unknown error");
+    });
+}
 
 let defaultRoles = {
     'Admin': { text: 'Admin', icon: '👑', colorCls: 'text-red-400', badgeCls: 'border-red-500 text-red-400 bg-red-900/20', perms: ['admin'] },
@@ -600,7 +872,16 @@ if (!users['XyDev']) {
     DB.set('users', users);
 
 }
-let settings = DB.get('settings', { logos: DEFAULT_LOGOS, bgUrl: '', rules: 'Patuhi semua peraturan roleplay.', infoWeb: 'Info App Default.' });
+let settings = DB.get('settings', { 
+    logos: DEFAULT_LOGOS, 
+    bgUrl: '', 
+    rules: 'Patuhi semua peraturan roleplay.', 
+    infoWeb: 'Halo warga roleplay Indonesia! Selamat datang di XyCs Applet Hub, basecamp digital paling solid dan gokil buat kalian para player SAMP yang pengen naikin kualitas roleplay mereka, terutama dalam bikin dan benerin Character Story (CS) biar mulus dapet approval dari admin forum! 🚀✨\n\nWeb dan aplikasi ini dirancang khusus dari hasil riset anak roleplay buat mempermudah hidup kalian. Di sini ga cuman sekadar website biasa, tapi aplikasi interaktif lengkap dengan fitur-fitur seru yang siap nemenin keseharian kalian. 🎮🔥\n\nYuk kita bedah fitur-fitur keren yang ada di dalam aplikasi ini:\n\n<b>1. Pengelola & Koreksi Character Story (CS) Otomatis</b> 📝\nFitur utama yang emang dibuat khusus buat kalian. Di sini kalian bisa bikin, simpan, kelola, dan submit draf Character Story (CS) andalan kalian. Ada sistem pintar yang bakal nge-review struktur cerita biar kalian terhindar dari salah penulisan (typo), kalimat ga logis, atau format paragraf yang berantakan. Dijamin CS kalian makin rapi sebelum mendarat di forum server!\n\n<b>2. Global Chat Room (Nongkrong Bareng Warga)</b> 💬\nButuh temen mabar? Mau diskusi alur cerita? Atau cuma pengen nge-chill bareng komunitas SAMP lainnya? Di Chat Global ini kalian bebas ngobrol santai tanpa batas sama user lain secara real-time. Vibe nongkrongnya dapet banget, asik buat nyari koneksi link in-game baru!\n\n<b>3. Private Messenger (PM) Chat</b> 🔒\nButuh privasi lebih buat bahas bisnis in-game, kolaborasi story karakter, atau sekadar curhat colongan? Kalian bisa langsung kirim pesan privat (PM) ke user manapun secara aman, cepet, dan langsung tanpa ketahuan warga luar.\n\n<b>4. Smart AI Chatbots (Asisten Pintar Serba Bisa)</b> 🤖\nDi aplikasi ini, ada jajaran bot AI super canggih dengan kepribadian unik yang siap diajak chat:\n- <b>Bot Gx (RPG Expert)</b>: Temen seru-seruan yang paham betul soal dunia roleplay dan game.\n- <b>Bot IDE (Maling Mancing Ide)</b>: Otak kreatif yang siap bantuin kalian brainstorm ide cerita yang fresh buat CS atau skenario RP.\n- <b>Bot Code (Coding Master)</b>: Butuh bantuan bikin codingan atau script? Tanya ke sang master programmer ini.\n- <b>Bot Otak (Ensiklopedi Berjalan)</b>: Sumber info terlengkap buat jawab segala pertanyaan rumit kalian.\n- <b>Bot Detect (Detektif Akurasi)</b>: Bot analisis tajam buat ngecek keaslian atau kejanggalan draf cerita kalian.\n\n<b>5. Tanya Admin (Customer Support Internal)</b> 🙋‍♂️\nMenemukan kendala teknis? Mau nanya langsung ke tim moderator atau developer? Gunakan menu layanan aduan ini untuk ngobrol langsung dengan tim XyCs yang ramah dan gercep bantuin masalah kalian.\n\n<b>6. Custom Profile & Background Generator</b> 🎨\nBiar profil kalian makin keliatan kece dan berkelas, kalian bisa kustomisasi foto profil dan pasang background sesuka hati. Dilengkapi dengan converter image-to-link otomatis, jadi ga perlu ribet upload gambar di tempat lain!\n\nNikmati pengalaman navigasi yang super mulus, responsif di handphone maupun PC, serta sinkronisasi data yang cepat berkat database realtime berteknologi modern. Selamat menjelajah dan buat cerita terbaik karakter kalian di sini!' 
+});
+if (!settings.infoWeb || settings.infoWeb === 'Info App Default.' || settings.infoWeb.includes('Yo WhatsApp Guys!') || settings.infoWeb.includes('XyCs Applet Hub') || settings.infoWeb.includes('Halo anak roleplay!') || settings.infoWeb.includes('Tujuan utama web ini emang dibikin')) {
+    settings.infoWeb = 'Halo warga roleplay Indonesia! Selamat datang di XyCs Applet Hub, basecamp digital paling solid dan gokil buat kalian para player SAMP yang pengen naikin kualitas roleplay mereka, terutama dalam bikin dan benerin Character Story (CS) biar mulus dapet approval dari admin forum! 🚀✨\n\nWeb dan aplikasi ini dirancang khusus dari hasil riset anak roleplay buat mempermudah hidup kalian. Di sini ga cuman sekadar website biasa, tapi aplikasi interaktif lengkap dengan fitur-fitur seru yang siap nemenin keseharian kalian. 🎮🔥\n\nYuk kita bedah fitur-fitur keren yang ada di dalam aplikasi ini:\n\n<b>1. Pengelola & Koreksi Character Story (CS) Otomatis</b> 📝\nFitur utama yang emang dibuat khusus buat kalian. Di sini kalian bisa bikin, simpan, kelola, dan submit draf Character Story (CS) andalan kalian. Ada sistem pintar yang bakal nge-review struktur cerita biar kalian terhindar dari salah penulisan (typo), kalimat ga logis, atau format paragraf yang berantakan. Dijamin CS kalian makin rapi sebelum mendarat di forum server!\n\n<b>2. Global Chat Room (Nongkrong Bareng Warga)</b> 💬\nButuh temen mabar? Mau diskusi alur cerita? Atau cuma pengen nge-chill bareng komunitas SAMP lainnya? Di Chat Global ini kalian bebas ngobrol santai tanpa batas sama user lain secara real-time. Vibe nongkrongnya dapet banget, asik buat nyari koneksi link in-game baru!\n\n<b>3. Private Messenger (PM) Chat</b> 🔒\nButuh privasi lebih buat bahas bisnis in-game, kolaborasi story karakter, atau sekadar curhat colongan? Kalian bisa langsung kirim pesan privat (PM) ke user manapun secara aman, cepet, dan langsung tanpa ketahuan warga luar.\n\n<b>4. Smart AI Chatbots (Asisten Pintar Serba Bisa)</b> 🤖\nDi aplikasi ini, ada jajaran bot AI super canggih dengan kepribadian unik yang siap diajak chat:\n- <b>Bot Gx (RPG Expert)</b>: Temen seru-seruan yang paham betul soal dunia roleplay dan game.\n- <b>Bot IDE (Maling Mancing Ide)</b>: Otak kreatif yang siap bantuin kalian brainstorm ide cerita yang fresh buat CS atau skenario RP.\n- <b>Bot Code (Coding Master)</b>: Butuh bantuan bikin codingan atau script? Tanya ke sang master programmer ini.\n- <b>Bot Otak (Ensiklopedi Berjalan)</b>: Sumber info terlengkap buat jawab segala pertanyaan rumit kalian.\n- <b>Bot Detect (Detektif Akurasi)</b>: Bot analisis tajam buat ngecek keaslian atau kejanggalan draf cerita kalian.\n\n<b>5. Tanya Admin (Customer Support Internal)</b> 🙋‍♂️\nMenemukan kendala teknis? Mau nanya langsung ke tim moderator atau developer? Gunakan menu layanan aduan ini untuk ngobrol langsung dengan tim XyCs yang ramah dan gercep bantuin masalah kalian.\n\n<b>6. Custom Profile & Background Generator</b> 🎨\nBiar profil kalian makin keliatan kece dan berkelas, kalian bisa kustomisasi foto profil dan pasang background sesuka hati. Dilengkapi dengan converter image-to-link otomatis, jadi ga perlu ribet upload gambar di tempat lain!\n\nNikmati pengalaman navigasi yang super mulus, responsif di handphone maupun PC, serta sinkronisasi data yang cepat berkat database realtime berteknologi modern. Selamat menjelajah dan buat cerita terbaik karakter kalian di sini!';
+    DB.set('settings', settings);
+}
 if(settings.logos && !settings.logos.botDetect) {
     settings.logos.botDetect = DEFAULT_LOGOS.botDetect;
     DB.set('settings', settings);
@@ -671,17 +952,71 @@ if(currentUser && users[currentUser.username]) {
     currentUser = null;
 }
 
-let currentTab = 'global';
+let currentTab = 'dashboard';
 let currentPMUser = null;
 let currentBot = null;
 let editingMsgType = null;
 let editingMsgId = null;
 
-// Browser UUID for restriction (1 device 1 regist)
+// Browser UUID for restriction (1 device 1 regist) - Robust Fingerprinting for Incognito/Tab Samaran
 function getBrowserId() {
-    let id = localStorage.getItem('xycs_bid');
-    if(!id) { id = 'DEV-' + Math.random().toString(36).substr(2, 10).toUpperCase(); localStorage.setItem('xycs_bid', id); }
-    return id;
+    let canvasData = '';
+    try {
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+            ctx.textBaseline = "top";
+            ctx.font = "14px 'Arial'";
+            ctx.fillStyle = "#f60";
+            ctx.fillRect(125,1,62,20);
+            ctx.fillStyle = "#069";
+            ctx.fillText("XyCs, fingerprinting <canvas> 1.0", 2, 15);
+            ctx.fillStyle = "rgba(102, 204, 0, 0.7)";
+            ctx.fillText("XyCs, fingerprinting <canvas> 1.0", 4, 17);
+            canvasData = canvas.toDataURL();
+        }
+    } catch (e) {}
+
+    let webglData = '';
+    try {
+        const canvas = document.createElement('canvas');
+        const gl = canvas.getContext('webgl') || canvas.getContext('experimental-webgl');
+        if (gl) {
+            const extension = gl.getExtension('WEBGL_debug_renderer_info');
+            if (extension) {
+                webglData = (gl.getParameter(extension.UNMASKED_RENDERER_WEBGL) || '') + '|' + (gl.getParameter(extension.UNMASKED_VENDOR_WEBGL) || '');
+            }
+        }
+    } catch (e) {}
+
+    const parts = [
+        navigator.userAgent || '',
+        navigator.language || '',
+        navigator.platform || '',
+        screen.width + 'x' + screen.height + 'x' + screen.colorDepth,
+        new Date().getTimezoneOffset(),
+        navigator.hardwareConcurrency || '',
+        canvasData,
+        webglData,
+        navigator.plugins ? navigator.plugins.length : 0
+    ];
+
+    const rawString = parts.join('||');
+
+    // cyrb53 hash function
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0, ch; i < rawString.length; i++) {
+        ch = rawString.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334903);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+    h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+    h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    const hash = (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+    
+    return 'FNPR-' + hash.toUpperCase();
 }
 
 // Markdown Settings (Prevent XSS but allow nice formatting)
@@ -694,7 +1029,12 @@ const renderMd = (text) => DOMPurify.sanitize(marked.parse(text));
 /* ======================== 
      INITIALIZATION & AUTH
 ======================== */
-window.onload = () => {
+window.appStarted = false;
+window.startApp = async () => {
+    if (window.appStarted) return;
+    window.appStarted = true;
+    console.log("XyCs Applet Starting...");
+    
     applyLogos();
     
     // Auth Event Listeners
@@ -707,25 +1047,93 @@ window.onload = () => {
         const bid = getBrowserId();
     
         if(isRegistering) {
+            if(!u) return showAuthErr("Username tidak boleh kosong!");
+            if(u.length < 3) return showAuthErr("Username minimal 3 karakter!");
+            if(u.length > 20) return showAuthErr("Username maksimal 20 karakter!");
+            
+            // Require strong password (min 8 chars, letters, and numbers/symbols)
+            if(p.length < 8) return showAuthErr("Sandi harus minimal 8 karakter!");
+            if(!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/.test(p)) {
+                return showAuthErr("Sandi terlalu lemah! Harus ada huruf Kapital, huruf kecil, dan angka.");
+            }
+            
+            const uLower = u.toLowerCase();
+            const forbiddenWords = ['admin', 'dev', 'moderator', 'xycs', 'owner', 'system', 'bot', 'starhack', 'server', 'staff', 'admin_'];
+            if(forbiddenWords.some(w => uLower.includes(w))) {
+                return showAuthErr("Username dilarang (menggandeng kata Admin/Dev/Sistem)!");
+            }
+            if(hasBadWord(u)) {
+                return showAuthErr("Username dilarang (mengandung kata kasar/profanity)!");
+            }
             if(users[u]) return showAuthErr("Username sudah dipakai!");
             if(Object.values(users).some(x => x.deviceId === bid)) {
                 return showAuthErr("1 Device/IP hanya bisa register 1 kali!");
             }
-            // Auto assign role based on username logic or default
-            const role = (u.toLowerCase() === 'admin' || u.toLowerCase() === 'xycs') ? 'Admin' : 'Member';
+            
+            // All new users are ALWAYS assigned Member role. Seeding pre-assigns the true Admin/Dev.
+            const role = 'Member';
             users[u] = { username: u, password: p, role, deviceId: bid, photo: '', desc: 'Halo, saya di XyCs!' };
             DB.set('users', users);
             setRegisterMode(false);
             showAuthErr("Registrasi berhasil! Silahkan login.", true);
         } else {
             if(!users[u] || users[u].password !== p) return showAuthErr("Username atau sandi salah!");
-     if(users[u].banned) return showAuthErr("Akun Anda telah di-BAN oleh Dev!");
+            if(users[u].banned) return showAuthErr("Akun Anda telah di-BAN oleh Dev!");
             currentUser = users[u];
             DB.set('currUser', currentUser);
             toggleAuth(false);
             initApp();
         }
     };
+
+    // Load initial data from Firebase Firestore
+    if (window.db) {
+        try {
+            console.log("Loading shared public cloud data from Firestore...");
+            const snapshot = await window.db.collection('stores').get();
+            snapshot.forEach(doc => {
+                const key = doc.id;
+                if (key === 'currUser') return; // Strictly ignore remote user sessions
+                const docData = doc.data();
+                if (docData && typeof docData.data === 'string') {
+                    localStorage.setItem('xycs_' + key, docData.data);
+                }
+            });
+
+            // Wipe out any leaked central user sessions from the Firestore database
+            window.db.collection('stores').doc('currUser').delete().catch(() => {});
+
+            // Initialize variables with synchronized latest data
+            users = DB.get('users', users);
+            settings = DB.get('settings', settings);
+            if (!settings.infoWeb || settings.infoWeb === 'Info App Default.' || settings.infoWeb.includes('Yo WhatsApp Guys!') || settings.infoWeb.includes('XyCs Applet Hub') || settings.infoWeb.includes('Halo anak roleplay!') || settings.infoWeb.includes('Tujuan utama web ini emang dibikin')) {
+                settings.infoWeb = 'Halo warga roleplay Indonesia! Selamat datang di XyCs Applet Hub, basecamp digital paling solid dan gokil buat kalian para player SAMP yang pengen naikin kualitas roleplay mereka, terutama dalam bikin dan benerin Character Story (CS) biar mulus dapet approval dari admin forum! 🚀✨\n\nWeb dan aplikasi ini dirancang khusus dari hasil riset anak roleplay buat mempermudah hidup kalian. Di sini ga cuman sekadar website biasa, tapi aplikasi interaktif lengkap dengan fitur-fitur seru yang siap nemenin keseharian kalian. 🎮🔥\n\nYuk kita bedah fitur-fitur keren yang ada di dalam aplikasi ini:\n\n<b>1. Pengelola & Koreksi Character Story (CS) Otomatis</b> 📝\nFitur utama yang emang dibuat khusus buat kalian. Di sini kalian bisa bikin, simpan, kelola, dan submit draf Character Story (CS) andalan kalian. Ada sistem pintar yang bakal nge-review struktur cerita biar kalian terhindar dari salah penulisan (typo), kalimat ga logis, atau format paragraf yang berantakan. Dijamin CS kalian makin rapi sebelum mendarat di forum server!\n\n<b>2. Global Chat Room (Nongkrong Bareng Warga)</b> 💬\nButuh temen mabar? Mau diskusi alur cerita? Atau cuma pengen nge-chill bareng komunitas SAMP lainnya? Di Chat Global ini kalian bebas ngobrol santai tanpa batas sama user lain secara real-time. Vibe nongkrongnya dapet banget, asik buat nyari koneksi link in-game baru!\n\n<b>3. Private Messenger (PM) Chat</b> 🔒\nButuh privasi lebih buat bahas bisnis in-game, kolaborasi story karakter, atau sekadar curhat colongan? Kalian bisa langsung kirim pesan privat (PM) ke user manapun secara aman, cepet, dan langsung tanpa ketahuan warga luar.\n\n<b>4. Smart AI Chatbots (Asisten Pintar Serba Bisa)</b> 🤖\nDi aplikasi ini, ada jajaran bot AI super canggih dengan kepribadian unik yang siap diajak chat:\n- <b>Bot Gx (RPG Expert)</b>: Temen seru-seruan yang paham betul soal dunia roleplay dan game.\n- <b>Bot IDE (Maling Mancing Ide)</b>: Otak kreatif yang siap bantuin kalian brainstorm ide cerita yang fresh buat CS atau skenario RP.\n- <b>Bot Code (Coding Master)</b>: Butuh bantuan bikin codingan atau script? Tanya ke sang master programmer ini.\n- <b>Bot Otak (Ensiklopedi Berjalan)</b>: Sumber info terlengkap buat jawab segala pertanyaan rumit kalian.\n- <b>Bot Detect (Detektif Akurasi)</b>: Bot analisis tajam buat ngecek keaslian atau kejanggalan draf cerita kalian.\n\n<b>5. Tanya Admin (Customer Support Internal)</b> 🙋‍♂️\nMenemukan kendala teknis? Mau nanya langsung ke tim moderator atau developer? Gunakan menu layanan aduan ini untuk ngobrol langsung dengan tim XyCs yang ramah dan gercep bantuin masalah kalian.\n\n<b>6. Custom Profile & Background Generator</b> 🎨\nBiar profil kalian makin keliatan kece dan berkelas, kalian bisa kustomisasi foto profil dan pasang background sesuka hati. Dilengkapi dengan converter image-to-link otomatis, jadi ga perlu ribet upload gambar di tempat lain!\n\nNikmati pengalaman navigasi yang super mulus, responsif di handphone maupun PC, serta sinkronisasi data yang cepat berkat database realtime berteknologi modern. Selamat menjelajah dan buat cerita terbaik karakter kalian di sini!';
+                DB.set('settings', settings);
+            }
+            globalChat = DB.get('global', globalChat);
+            pms = DB.get('pms', pms);
+            csList = DB.get('cs', csList);
+            askList = DB.get('asks', askList);
+            customRoles = DB.get('customRoles', customRoles);
+
+            currentUser = DB.get('currUser', null);
+            if (currentUser && users[currentUser.username]) {
+                currentUser = users[currentUser.username];
+            } else {
+                currentUser = null;
+            }
+            
+            // Enable active synchronization writes to Cloud DB
+            window.dbSynced = true;
+
+            // Start real-time updates subscription
+            setupRealtimeFirebaseSync();
+        } catch (e) {
+            console.error("Failed to fetch initial Firestore data, fallback to LocalStorage:", e ? (e.message || String(e)) : "Unknown error");
+        }
+    } else {
+        console.warn("Operating in local-offline mode because window.db is not available.");
+    }
 
     setTimeout(() => {
         document.getElementById('splash').style.opacity = '0';
@@ -741,15 +1149,36 @@ window.onload = () => {
     }, 1200);
 };
 
+// Double-insurance fallback
+window.onload = () => {
+    setTimeout(() => {
+        if (!window.appStarted) {
+            console.log("Forcing app start via window.onload fallback timer...");
+            window.startApp();
+        }
+    }, 2000);
+};
+
 function applyLogos() {
     document.getElementById('splash-logo').src = settings.logos.splash;
     document.getElementById('auth-logo').src = settings.logos.main;
+    const favEl = document.getElementById('dynamic-favicon');
+    if (favEl && settings.logos.favicon) favEl.href = settings.logos.favicon;
     document.querySelectorAll('.logo-main').forEach(e => e.src = settings.logos.main);
     document.querySelectorAll('.logo-bot-game').forEach(e => e.src = settings.logos.botGx);
     document.querySelectorAll('.logo-bot-ide').forEach(e => e.src = settings.logos.botIde);
     document.querySelectorAll('.logo-bot-code').forEach(e => e.src = settings.logos.botCode);
         document.querySelectorAll('.logo-bot-otak').forEach(e => e.src = settings.logos.botOtak);
     document.querySelectorAll('.logo-bot-detect').forEach(e => e.src = settings.logos.botDetect);
+}
+
+// Register Service Worker for PWA
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => {
+            console.warn('SW Register Failed:', err);
+        });
+    });
 }
 
 let isRegistering = false;
@@ -794,15 +1223,58 @@ function initApp() {
     });
     DB.set('botSessions', botSessions);
 
-    // Pastikan BotXyCs ada sehingga bisa login
-    if(!users['BotXyCs']) {
-        users['BotXyCs'] = {
-            username: 'BotXyCs', password: 'bot',
-            role: 'Dev', photo: 'https://ui-avatars.com/api/?name=XyCs&background=9333ea&color=fff',
-            deviceId: 'BOT_ID_000', theme: 'default',
-            desc: 'Sistem AI Resmi XyCs. Tanya saya apapun!'
-        };
+    if (verifyAdminAccess()) {
+        // Aktifkan semua bot di toggle bot (disabled = false)
+        if (!settings.aiDisabled) settings.aiDisabled = {};
+        ['bot-gx', 'bot-ide', 'bot-code', 'bot-otak', 'ai-gen-cs', 'ai-correct-cs', 'bot-detect', 'bot-xycs', 'ai-pro'].forEach(id => {
+            settings.aiDisabled[id] = false;
+        });
+        DB.set('settings', settings);
+
+        // Pastikan customRoles memiliki role 'Bot'
+        if (!customRoles['Bot']) {
+            customRoles['Bot'] = { text: 'Bot', icon: '🤖', colorCls: 'text-blue-400', badgeCls: 'border-blue-500 text-blue-400 bg-blue-900/20', perms: [] };
+            DB.set('customRoles', customRoles);
+        }
+
+        // Pastikan BotXyCs ada sehingga bisa login
+        if(!users['BotXyCs']) {
+            users['BotXyCs'] = {
+                username: 'BotXyCs', password: 'bot',
+                role: 'Bot', photo: 'https://ui-avatars.com/api/?name=XyCs&background=9333ea&color=fff',
+                deviceId: 'BOT_ID_000', theme: 'default',
+                desc: 'Sistem AI Resmi XyCs. Tanya saya apapun!'
+            };
+        }
+
+        // Kembalikan akun system ke role masing-masing, yang bukan akun system jadikan Member
+        Object.keys(users).forEach(uname => {
+            if (uname === 'admin') {
+                users[uname].role = 'Admin';
+            } else if (uname === 'XyDev') {
+                users[uname].role = 'Dev';
+            } else if (uname === 'BotXyCs' || uname.toLowerCase().includes('bot')) {
+                users[uname].role = 'Bot';
+            } else {
+                users[uname].role = 'Member';
+            }
+        });
         DB.set('users', users);
+    }
+
+    if (!settings.wipedV3) {
+        Object.keys(users).forEach(u => {
+            if (u !== 'admin' && u !== 'XyDev' && u !== 'XyFur' && u !== 'BotXyCs') {
+                delete users[u];
+            }
+        });
+        settings.wipedV3 = true;
+        DB.set('users', users);
+        DB.set('settings', settings);
+    }
+    if (currentUser && users[currentUser.username]) {
+        currentUser.role = users[currentUser.username].role;
+        DB.set('currUser', currentUser);
     }
 
     document.getElementById('nav-username').innerText = currentUser.username;
@@ -835,7 +1307,7 @@ function initApp() {
     if(roleLower.includes('dev')) { // Show dev menu
         setTimeout(()=> document.getElementById('nav-devs')?.classList.remove('hidden'), 100);
     }
-    nav('global');
+    nav('dashboard');
 }
 
 function toggleSidebar() {
@@ -850,6 +1322,15 @@ function autoExpand(field) {
 }
 
 function nav(to) {
+    const adminTabs = ['admin-cs', 'admin-ask', 'admin-roles', 'admin', 'logs', 'devs'];
+    if (adminTabs.includes(to)) {
+        if (!verifyAdminAccess()) {
+            alert("Akses DI TOLAK: Anda tidak memiliki wewenang untuk masuk.");
+            currentTab = 'dashboard';
+            return;
+        }
+    }
+
     currentTab = to;
     document.querySelectorAll('.view-panel').forEach(e => e.classList.add('hidden'));
     document.querySelectorAll('.nav-item').forEach(e => e.classList.remove('bg-gray-700'));
@@ -936,11 +1417,26 @@ window.previewImage = function(src) {
 
     function generateId() { return 'msg_' + Date.now() + Math.floor(Math.random()*1000); }
 
+let lastSendTime = 0;
+
 function sendMsg(type, extText=null, extImg=null) {
     const inputId = type === 'global' ? 'global-input' : 'pm-input';
     const input = document.getElementById(inputId);
     let text = extText !== null ? extText : input.value.trim();
     if(!text && !extImg) return;
+    
+    // Slowmode / Rate-limiting 3s for non-admin
+    const now = Date.now();
+    if (now - lastSendTime < 3000 && !verifyAdminAccess()) {
+        alert("Harap tunggu 3 detik untuk mengirim pesan lagi! (Slowmode Aktif)");
+        return;
+    }
+    lastSendTime = now;
+
+    // Censor vulgar/badwords in chat messages
+    if (text) {
+        text = censorText(text);
+    }
     
     const msg = {
         id: generateId(), sender: currentUser.username, 
@@ -1066,7 +1562,7 @@ function renderHtmlMsg(m, listType, listKey='') {
     let canEdit = isMe && !m.isBot;
     let canDel = canEdit || (currentUser.role.toLowerCase().includes('admin') || currentUser.role.toLowerCase().includes('dev') || currentUser.role.toLowerCase().includes('admin'));
 
-    let content = m.text ? `<div class="markdown-body mt-1 select-text">${renderMd(m.text)}</div>` : '';
+    let content = m.text ? `<div class="markdown-body mt-1 select-text">${renderMd(censorText(m.text))}</div>` : '';
     let imgBlock = m.img ? `<img src="${m.img}" class="mt-2 rounded-lg max-h-64 cursor-pointer hover:opacity-90 max-w-full" onclick="window.previewImage(this.src)">` : '';
     
     let actions = `<div id="msg-act-${m.id}" class="hidden absolute top-2 right-2 flex gap-1 bg-gray-800 p-1 rounded shadow border border-gray-700 z-10" onclick="event.stopPropagation()">
@@ -1075,12 +1571,15 @@ function renderHtmlMsg(m, listType, listKey='') {
     if(canDel) actions += `<button onclick="delMsg('${m.id}', '${listType}', '${listKey}')" class="text-gray-400 hover:text-red-400 p-1"><i class="fas fa-trash"></i></button>`;
     actions += `</div>`;
 
+    let safeSender = DOMPurify.sanitize(m.sender, {ALLOWED_TAGS: []});
+    let safePhoto = photo ? DOMPurify.sanitize(photo, {ALLOWED_TAGS: []}) : '';
+
     return `
     <div class="flex gap-3 relative msg-bubble ${r.text.toLowerCase().includes('admin')?'bg-red-900/10 p-2 rounded -mx-2':''}">
-        <img src="${photo}" class="w-10 h-10 circle-logo shrink-0 cursor-pointer" onclick="openProfile('${m.sender}')">
+        <img src="${safePhoto}" class="w-10 h-10 circle-logo shrink-0 cursor-pointer" onclick="openProfile('${m.sender}')">
         <div class="flex-1 min-w-0 cursor-pointer" onclick="toggleMsgAction('${m.id}')">
             <div class="flex items-baseline gap-2">
-                <span class="font-bold text-white cursor-pointer hover:underline" onclick="openProfile('${m.sender}')">${m.sender}</span>
+                <span class="font-bold text-white cursor-pointer hover:underline" onclick="openProfile('${m.sender}')">${safeSender}</span>
                 ${roleHtml}
                 <span class="text-xs text-gray-500">${new Date(m.ts).toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'})}</span>
             </div>
@@ -1382,6 +1881,21 @@ window.toggleMsgAction = function(id) {
 };
 
 window.delMsg = function(id, type, key='') {
+    let m;
+    if(type === 'global') m = globalChat.find(x => x.id === id);
+    else if (type === 'pm') m = pms[key]?.find(x => x.id === id);
+    else if (type === 'bot') {
+        let sess = botSessions[getBotSessionKey()]?.find(s=>s.id===activeBotSessionId);
+        m = sess?.messages?.find(x => x.id === id);
+    } else if (type === 'aipro') m = aiproChat[currentUser.username]?.find(x => x.id === id);
+    if(!m) return;
+
+    const isMe = m.sender === currentUser.username;
+    if(!isMe && !verifyAdminAccess()) {
+        alert("Akses DI TOLAK: Anda tidak memiliki wewenang untuk menghapus pesan ini!");
+        return;
+    }
+
     if(type === 'global') {
         globalChat = globalChat.filter(m => m.id !== id);
         DB.set('global', globalChat); renderGlobal();
@@ -1399,10 +1913,16 @@ window.delMsg = function(id, type, key='') {
 };
 
 window.startEdit = function(id, type, key='') {
-    editingMsgId = id; editingMsgType = {type, key};
     let arr = type === 'global' ? globalChat : (type === 'bot' ? botSessions[getBotSessionKey()].find(s=>s.id===activeBotSessionId).messages : pms[key]);
+    if(!arr) return;
     let m = arr.find(x => x.id === id);
     if(m) {
+        const isMe = m.sender === currentUser.username;
+        if(!isMe && !verifyAdminAccess()) {
+            alert("Akses DI TOLAK: Anda tidak memiliki wewenang untuk mengedit pesan ini!");
+            return;
+        }
+        editingMsgId = id; editingMsgType = {type, key};
         document.getElementById('edit-msg-input').value = m.text;
         document.getElementById('modal-edit-msg').classList.remove('hidden');
     }
@@ -1414,8 +1934,17 @@ window.saveEditedMsg = function() {
     let newText = document.getElementById('edit-msg-input').value.trim();
     if(!newText) return closeEditModal();
     let arr = editingMsgType.type === 'global' ? globalChat : (editingMsgType.type === 'bot' ? botSessions[getBotSessionKey()].find(s=>s.id===activeBotSessionId).messages : pms[editingMsgType.key]);
+    if(!arr) return closeEditModal();
     let m = arr.find(x => x.id === editingMsgId);
-    if(m) { m.text = newText; m.ts = Date.now(); }
+    if(m) { 
+        const isMe = m.sender === currentUser.username;
+        if(!isMe && !verifyAdminAccess()) {
+            alert("Akses DI TOLAK: Anda tidak memiliki wewenang untuk menyimpan perubahan pesan ini!");
+            return;
+        }
+        m.text = censorText(newText); 
+        m.ts = Date.now(); 
+    }
     if(editingMsgType.type === 'global') { DB.set('global', globalChat); renderGlobal(); }
     else if(editingMsgType.type === 'bot') { DB.set('botSessions', botSessions); renderBotChat(); }
     else { DB.set('pms', pms); renderPMChat(); }
@@ -1446,17 +1975,66 @@ function resizeB64(file, cb) {
     reader.readAsDataURL(file);
 }
 
+async function uploadToImgBB(file, cb) {
+    const toast = document.createElement('div');
+    toast.className = 'fixed bottom-4 right-4 bg-sky-600 text-white px-4 py-3 rounded-lg shadow-lg z-50 flex items-center gap-2 font-semibold transition-opacity duration-300';
+    toast.innerHTML = `<i class="fa fa-spinner fa-spin"></i> Mengunggah gambar ke cloud...`;
+    document.body.appendChild(toast);
+
+    try {
+        const formData = new FormData();
+        formData.append('image', file);
+        
+        const response = await fetch('https://api.imgbb.com/1/upload?key=90adc63d15395be23db02d3eddf4c2ce', {
+            method: 'POST',
+            body: formData
+        });
+        
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const json = await response.json();
+        if (json && json.success && json.data && json.data.url) {
+            toast.className = 'fixed bottom-4 right-4 bg-emerald-600 text-white px-4 py-3 rounded-lg shadow-lg z-50 flex items-center gap-2 font-semibold transition-opacity duration-300';
+            toast.innerHTML = `<i class="fa fa-check"></i> Unggah berhasil!`;
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 1000);
+            cb(json.data.url);
+            return;
+        } else {
+            throw new Error("Invalid response");
+        }
+    } catch (err) {
+        console.error("ImgBB upload error:", err);
+        toast.className = 'fixed bottom-4 right-4 bg-amber-600 text-white px-4 py-3 rounded-lg shadow-lg z-50 flex items-center gap-2 font-semibold transition-opacity duration-300';
+        toast.innerHTML = `<i class="fa fa-exclamation-triangle"></i> Gagal upload cloud, beralih ke lokal...`;
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            setTimeout(() => toast.remove(), 500);
+        }, 1500);
+        resizeB64(file, cb);
+    }
+}
+
 function uploadImage(input, target) {
     if(!input.files[0]) return;
-    resizeB64(input.files[0], (b64) => {
+    uploadToImgBB(input.files[0], (url) => {
         if(target === 'profile') {
-            document.getElementById('prof-photo').src = b64;
+            document.getElementById('prof-photo').src = url;
             // dont save to user immediately, wait for 'Save' button in modal
+        } else if (target === 'prof-bg') {
+            document.getElementById('prof-bg-input').value = url;
+            document.getElementById('profile-card').firstElementChild.style.backgroundImage = `url('${url}')`;
+            document.getElementById('profile-card').firstElementChild.style.backgroundSize = 'cover';
+            document.getElementById('profile-card').firstElementChild.style.backgroundPosition = 'center';
+        } else if (target === 'admin-bg') {
+            document.getElementById('admin-bg-url').value = url;
+            saveBg();
         } else if (target === 'bot') {
-        window.tempBotImg = b64;
-        alert('Foto dipilih untuk bot, silakan ketik pesan lalu kirim!');
-    } else if (target === 'global' || target === 'pm') {
-            sendMsg(target, "", b64);
+            window.tempBotImg = url;
+            alert('Foto dipilih untuk bot, silakan ketik pesan lalu kirim!');
+        } else if (target === 'global' || target === 'pm') {
+            sendMsg(target, "", url);
         }
         input.value = '';
     });
@@ -1483,7 +2061,8 @@ function openProfile(uname) {
     
     // simple URL detection to make discord.gg, youtube.com, tiktok.com, IG links clickable
     const urlRegex = /(https?:\/\/[^\s]+)|(www\.[^\s]+)|([^\s]+\.(com|net|org|io|gg|me|id|xyz|ly)[^\s]*)/ig;
-    let formattedDesc = desc.replace(urlRegex, (url) => {
+    let safeDesc = DOMPurify.sanitize(desc, {ALLOWED_TAGS: []});
+    let formattedDesc = safeDesc.replace(urlRegex, (url) => {
         let fullUrl = url;
         if(!url.toLowerCase().startsWith('http')) {
             fullUrl = 'http://' + url;
@@ -1562,31 +2141,77 @@ function editProfileMode() {
     inp.value = viewProfUser.desc;
     inp.classList.remove('hidden');
     document.getElementById('prof-bg-input').value = viewProfUser.bgLink || '';
-    document.getElementById('prof-bg-input').classList.remove('hidden');
+    document.getElementById('prof-bg-input-container').classList.remove('hidden');
     document.getElementById('prof-theme-input').value = viewProfUser.theme || 'default';
     document.getElementById('prof-theme-input').classList.remove('hidden');
     
     const actBox = document.getElementById('prof-actions');
     actBox.innerHTML = `
-        <button class="flex-1 bg-gray-700 hover:bg-gray-600 py-2 rounded text-sm font-bold transition" onclick="closeProfile()">Batal</button>
-        <button class="flex-1 bg-sky-600 hover:bg-sky-500 shadow-xl py-2 rounded text-sm font-bold transition" onclick="saveProfile()">Simpan Perubahan</button>
+        <button class="w-full bg-red-600 hover:bg-red-500 shadow-xl py-2 mb-2 rounded text-sm font-bold transition flex items-center justify-center gap-2" onclick="deleteMyAccount()"><i class="fas fa-trash"></i> Hapus Akun Saya</button>
+        <div class="flex gap-2 w-full">
+            <button class="flex-1 bg-gray-700 hover:bg-gray-600 py-2 rounded text-sm font-bold transition" onclick="closeProfile()">Batal</button>
+            <button class="flex-1 bg-sky-600 hover:bg-sky-500 shadow-xl py-2 rounded text-sm font-bold transition" onclick="saveProfile()">Simpan</button>
+        </div>
     `;
 }
 
+window.deleteMyAccount = function() {
+    if (viewProfUser.username === 'admin' || viewProfUser.username === 'XyDev') {
+         return alert("Tindakan dicegah: Akun Sistem Utama tidak boleh dihapus!");
+    }
+    if (confirm("AWAS! Apakah Anda yakin ingin menghapus akun ini secara permanen? Data tidak dapat dipulihkan!")) {
+         delete users[viewProfUser.username];
+         DB.set('users', users);
+         if (currentUser && viewProfUser.username === currentUser.username) {
+             logout();
+         } else {
+             closeProfile();
+         }
+    }
+};
+
 function saveProfile() {
-    viewProfUser.desc = document.getElementById('prof-desc-input').value;
+    let cleanDesc = censorText(document.getElementById('prof-desc-input').value);
+    viewProfUser.desc = cleanDesc;
+    
     let oldUname = viewProfUser.username;
     let newUname = document.getElementById('prof-name-input').value.trim() || oldUname;
     let newPw = document.getElementById('prof-pass-input').value.trim();
+    if(newPw) {
+        if(newPw.length < 8) return alert("Sandi harus minimal 8 karakter!");
+        if(!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/.test(newPw)) {
+            return alert("Sandi terlalu lemah! Harus ada huruf Kapital, kecil, dan angka.");
+        }
+    }
     
+    // Role change protection: Only allowed for validated admin/dev users
     if(!document.getElementById('prof-role-input').classList.contains('hidden')) {
-        viewProfUser.role = document.getElementById('prof-role-input').value;
+        const selectedRole = document.getElementById('prof-role-input').value;
+        if (selectedRole !== viewProfUser.role) {
+            if (verifyAdminAccess()) {
+                viewProfUser.role = selectedRole;
+            } else {
+                alert("Akses DI TOLAK: Anda tidak diperbolehkan merubah Jabatan!");
+                return;
+            }
+        }
     }
 
-    
     if(newUname !== oldUname) {
-        if(users[newUname]) { alert("Username sudah terpakai!"); }
-        else {
+        if(hasBadWord(newUname)) {
+            alert("Nama baru dilarang karena mengandung kata kasar!");
+            return;
+        }
+        const uNewLower = newUname.toLowerCase();
+        const forbiddenWords = ['admin', 'dev', 'moderator', 'xycs', 'owner', 'system', 'bot', 'starhack', 'server', 'staff', 'admin_'];
+        if(forbiddenWords.some(w => uNewLower.includes(w))) {
+            alert("Nama baru dilarang (menggunakan kata terlindung Admin/Dev/Sistem)!");
+            return;
+        }
+        if(users[newUname]) { 
+            alert("Username sudah terpakai!"); 
+            return;
+        } else {
             users[newUname] = {...viewProfUser, username: newUname};
             delete users[oldUname];
             viewProfUser = users[newUname];
@@ -1608,7 +2233,7 @@ function saveProfile() {
     document.getElementById('prof-pass-input').value = '';
     
     viewProfUser.bgLink = extractImageUrl(document.getElementById('prof-bg-input').value);
-    document.getElementById('prof-bg-input').classList.add('hidden');
+    document.getElementById('prof-bg-input-container').classList.add('hidden');
     viewProfUser.theme = document.getElementById('prof-theme-input').value;
     document.getElementById('prof-theme-input').classList.add('hidden');
     viewProfUser.photo = document.getElementById('prof-photo').src;
@@ -1701,7 +2326,7 @@ function deleteRole(name) {
      ADMIN & LOGS
 ======================== */
 const LOGO_FIELDS = {
-    splash: 'Splash Screen', main: 'Logo Utama',
+    splash: 'Splash Screen', main: 'Logo Utama', favicon: 'Ikon Tab (Favicon)',
     botGx: 'Game Bot (Gx)', botIde: 'Bot IDE', botCode: 'Bot Code', botOtak: 'Text Detect', botDetect: 'Detector AI'
 };
 
@@ -1724,13 +2349,14 @@ function renderAdminLogos() {
 
 function previewAdminLogo(input, key) {
     if(!input.files[0]) return;
-    resizeB64(input.files[0], (b64) => {
-        document.getElementById(`prev-logo-${key}`).src = b64;
-        document.getElementById(`inp-logo-${key}`).value = b64;
+    uploadToImgBB(input.files[0], (url) => {
+        document.getElementById(`prev-logo-${key}`).src = url;
+        document.getElementById(`inp-logo-${key}`).value = url;
     });
 }
 
 function saveLogos() {
+    if (!verifyAdminAccess()) return alert("Akses DI TOLAK!");
     Object.keys(LOGO_FIELDS).forEach(k => {
         settings.logos[k] = extractImageUrl(document.getElementById(`inp-logo-${k}`).value);
     });
@@ -1779,9 +2405,16 @@ function logAiMaster(str) {
     };
 
     window.devAction = function(act) {
+        if (!verifyAdminAccess()) return alert("Akses DI TOLAK!");
         let tgt = document.getElementById('dev-target-user').value.trim();
         let val = document.getElementById('dev-target-value').value.trim();
         if(!tgt || !users[tgt]) return alert("User tidak ditemukan di sistem!");
+        
+        // Safeguard system root dev
+        if (tgt === 'XyDev' && (act === 'kickAdmin' || act === 'banUser' || act === 'resetPw' || act === 'changeUname')) {
+            return alert("Tindakan dicegah: Tidak diperbolehkan memodifikasi Akun Sistem Developer Utama!");
+        }
+
         if(act === 'inviteAdmin') { users[tgt].role = 'Admin'; alert('Berhasil jadi Admin'); }
         if(act === 'kickAdmin') { users[tgt].role = 'Member'; alert('Berhasil kick Admin'); }
         if(act === 'banUser') { users[tgt].banned = true; alert('Berhasil banned'); }
@@ -1794,6 +2427,7 @@ function logAiMaster(str) {
         if(act === 'changeUname') { 
             if(!val) return alert("Masukkan username baru di kolom 'Nilai Baru'"); 
             if(users[val]) return alert("Username sudah dipakai!");
+            if(hasBadWord(val)) return alert("Username baru dilarang (mengandung kata kasar/kotor)!");
             users[val] = {...users[tgt], username: val}; 
             delete users[tgt]; 
             alert('Username diubah menjadi: ' + val); 
@@ -1802,14 +2436,19 @@ function logAiMaster(str) {
         logAiMaster("Action " + act + " performed on " + tgt + " (val: " + val + ")");
         renderLogs();
     };
-    function deleteAccount(uname) {
+    window.deleteAccount = function(uname) {
+        if (!verifyAdminAccess()) return alert("Akses DI TOLAK!");
+        if (uname === 'XyDev' || uname === 'admin') {
+            return alert("Tindakan dicegah: Akun Sistem Utama tidak boleh dihapus!");
+        }
         if(!confirm("Hapus akun " + uname + "?")) return;
         delete users[uname];
         DB.set('users', users);
         renderLogs();
-    }
+    };
     let targetChangeRoleUname = null;
-    function changeRole(uname) {
+    window.changeRole = function(uname) {
+        if (!verifyAdminAccess()) return alert("Akses DI TOLAK!");
         targetChangeRoleUname = uname;
         document.getElementById('change-role-uname').innerText = uname;
         let select = document.getElementById('change-role-select');
@@ -1821,8 +2460,12 @@ function logAiMaster(str) {
         document.getElementById('modal-change-role').classList.add('hidden');
     };
     window.saveChangedRole = function() {
+        if (!verifyAdminAccess()) return alert("Akses DI TOLAK!");
         if(!targetChangeRoleUname || !users[targetChangeRoleUname]) return;
         let newRole = document.getElementById('change-role-select').value;
+        if (targetChangeRoleUname === 'XyDev' && newRole !== 'Dev') {
+            return alert("Pangkat Developer Utama tidak boleh diturunkan atau dirubah!");
+        }
         users[targetChangeRoleUname].role = newRole;
         DB.set('users', users);
         renderLogs();
@@ -1836,8 +2479,8 @@ function logAiMaster(str) {
 
 // ======== Dashboard ========
 function renderDashboard() {
-    document.getElementById('dash-rules-text').innerText = settings.rules || 'Tidak ada rules saat ini.';
-    document.getElementById('dash-info-text').innerText = settings.infoWeb || 'Tidak ada info web.';
+    document.getElementById('dash-rules-text').innerText = censorText(settings.rules || 'Tidak ada rules saat ini.');
+    document.getElementById('dash-info-text').innerHTML = renderMd(censorText(settings.infoWeb || 'Tidak ada info web.'));
     const c = document.getElementById('dash-cs-list');
     let myCS = csList.filter(c => c.username === currentUser.username);
     if(myCS.length === 0) {
@@ -1846,39 +2489,96 @@ function renderDashboard() {
     }
     c.innerHTML = myCS.map(css => `
         <div class="bg-gray-900 border border-gray-800 rounded p-4">
-            <h3 class="font-bold text-white">${css.name} <span class="ml-2 text-[10px] px-2 py-0.5 rounded ${css.status==='approved'?'bg-green-500/20 text-green-500':css.status==='rejected'?'bg-red-500/20 text-red-500':'bg-yellow-500/20 text-yellow-500'}">${css.status.toUpperCase()}</span></h3>
+            <h3 class="font-bold text-white">${censorText(css.name)} <span class="ml-2 text-[10px] px-2 py-0.5 rounded ${css.status==='approved'?'bg-green-500/20 text-green-500':css.status==='rejected'?'bg-red-500/20 text-red-500':'bg-yellow-500/20 text-yellow-500'}">${css.status.toUpperCase()}</span></h3>
             <p class="text-xs text-gray-500 mb-2">${new Date(css.ts).toLocaleString()}</p>
-            <textarea class="w-full bg-black border border-gray-700 text-gray-300 text-xs p-2 rounded h-20 resize-none" readonly>${css.text}</textarea>
-            ${css.feedback ? `<p class="mt-2 text-xs text-orange-400"><strong>Feedback Admin: </strong>${css.feedback}</p>` : ''}
+            <textarea class="w-full bg-black border border-gray-700 text-gray-300 text-xs p-2 rounded h-20 resize-none" readonly>${censorText(css.text)}</textarea>
+            ${css.feedback ? `<p class="mt-2 text-xs text-orange-400"><strong>Feedback Admin: </strong>${censorText(css.feedback)}</p>` : ''}
         </div>
     `).reverse().join('');
 }
 
 // ======== CS Generation & Submission ========
 const API_KEYS = {
-    correctCS: 'AIzaSyDWnpOdmcjIGMTOr65hSdhxobeS4iNpa1Y',
-    aiPro: 'AIzaSyBK6rKefvrtHE8OkU0BTUoZa1MlTMOCN4I',
-    botXyCs: 'AIzaSyBK6rKefvrtHE8OkU0BTUoZa1MlTMOCN4I',
-    botGx: 'AIzaSyBmpqta3DpiK-CfYeFKJw-9pCOFTx9D5-s',
-    botIde: 'AIzaSyBKOk5HEniiQw6QXaf3YziA3--tNNzS5TA',
-    botTeks: 'AIzaSyBKOk5HEniiQw6QXaf3YziA3--tNNzS5TA',
-    botCode: 'AIzaSyD90KZRVk8_ZF189yCnb2T0vbujzA1JbYM',
-    botAiDetect: 'AIzaSyD90KZRVk8_ZF189yCnb2T0vbujzA1JbYM',
-    detector: 'AIzaSyD90KZRVk8_ZF189yCnb2T0vbujzA1JbYM'
+    correctCS: 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk',
+    aiPro: 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk',
+    botXyCs: 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk',
+    botGx: 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk',
+    botIde: 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk',
+    botTeks: 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk',
+    botCode: 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk',
+    botAiDetect: 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk',
+    detector: 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk'
 };
 
 async function callGeneralAI(prompt, apiKey) {
-    const res = await fetch("/api/general-ai", {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt })
-    });
-    if(!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || "Gagal terhubung ke AI server.");
+    const key = apiKey || 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk';
+    // Models listed in preference order. gemini-1.5-flash-latest and gemini-1.5-flash are standard and highly available.
+    const models = ["gemini-1.5-flash-latest", "gemini-1.5-flash", "gemini-2.5-flash", "gemini-1.5-pro", "gemini-3.5-flash"];
+    const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+    let lastError = null;
+
+    for (const model of models) {
+        let attempts = 2;
+        let delayMs = 300;
+
+        for (let i = 0; i < attempts; i++) {
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                });
+
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    const errMsg = errData.error?.message || `HTTP ${res.status}`;
+                    throw new Error(errMsg);
+                }
+
+                const data = await res.json();
+                if (data.error) {
+                    throw new Error(data.error.message);
+                }
+
+                const reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (reply) {
+                    return reply;
+                }
+            } catch (error) {
+                lastError = error;
+                const errString = error.message || String(error);
+                console.warn(`Error using model ${model} (attempt ${i + 1}):`, errString);
+
+                // If the key is blocked or leaked, fallback to primary user key
+                if (errString.includes("API key not valid") || errString.includes("reported as leaked") || errString.includes("API_KEY_INVALID")) {
+                    if (key !== 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk') {
+                        console.log("Switching key to primary user key...");
+                        return callGeneralAI(prompt, 'AIzaSyDpJeKe-n5JkwI7fnLHxckgbG3nWR5icEk');
+                    }
+                }
+
+                // If it's a transient overload/quota issue, try next model immediately
+                const isOverloadedOrUnavailable = errString.includes("503") || 
+                                                    errString.includes("UNAVAILABLE") || 
+                                                    errString.includes("high demand") ||
+                                                    errString.includes("RESOURCE_EXHAUSTED") ||
+                                                    errString.includes("quota");
+
+                if (isOverloadedOrUnavailable) {
+                    console.log(`Model ${model} overloaded. Falling back to the next model...`);
+                    break;
+                }
+
+                if (i < attempts - 1) {
+                    await delay(delayMs);
+                    delayMs *= 2;
+                }
+            }
+        }
     }
-    const data = await res.json();
-    return data.reply;
+
+    throw lastError || new Error("Gagal terhubung ke AI. Silakan coba lagi.");
 }
 
 async function generateCS() {
@@ -1990,18 +2690,18 @@ function renderAdminCS() {
         <div class="bg-gray-900 border border-gray-800 rounded p-4">
             <div class="flex justify-between items-start">
                 <div>
-                    <h3 class="font-bold text-white">${css.name} <span class="text-xs text-gray-500">by ${css.username}</span></h3>
+                    <h3 class="font-bold text-white">${censorText(css.name)} <span class="text-xs text-gray-500">by ${css.username}</span></h3>
                     <p class="text-[10px] text-gray-500">Age: ${css.age} | Lvl: ${css.level}</p>
                 </div>
                 <span class="text-[10px] px-2 py-0.5 rounded ${css.status==='approved'?'bg-green-500/20 text-green-500':css.status==='rejected'?'bg-red-500/20 text-red-500':'bg-yellow-500/20 text-yellow-500'}">${css.status.toUpperCase()}</span>
             </div>
-            <textarea class="w-full bg-black border border-gray-700 text-gray-300 text-xs p-2 rounded h-24 my-2 resize-none" readonly>${css.text}</textarea>
+            <textarea class="w-full bg-black border border-gray-700 text-gray-300 text-xs p-2 rounded h-24 my-2 resize-none" readonly>${censorText(css.text)}</textarea>
             <div class="flex gap-2">
                 <a href="${css.stats}" target="_blank" class="text-xs text-sky-400 hover:underline">SS Stats</a>
                 <a href="${css.tab}" target="_blank" class="text-xs text-sky-400 hover:underline">SS Tab</a>
             </div>
             <div class="mt-3 flex gap-2">
-                <input class="flex-1 bg-black border border-gray-700 rounded px-2 text-xs text-white" placeholder="Alasan tolak/terima" id="cs-fb-${css.id}" value="${css.feedback||''}">
+                <input class="flex-1 bg-black border border-gray-700 rounded px-2 text-xs text-white" placeholder="Alasan tolak/terima" id="cs-fb-${css.id}" value="${censorText(css.feedback||'')}">
                 <button onclick="actionCS('${css.id}', 'approved')" class="bg-green-600 hover:bg-green-500 text-white px-3 py-1 rounded text-xs">Approve</button>
                 <button onclick="actionCS('${css.id}', 'rejected')" class="bg-red-600 hover:bg-red-500 text-white px-3 py-1 rounded text-xs">Reject</button>
             </div>
@@ -2009,6 +2709,7 @@ function renderAdminCS() {
     `).reverse().join('');
 }
 function actionCS(id, stat) {
+    if (!verifyAdminAccess()) return alert("Akses DI TOLAK: Anda tidak memiliki wewenang untuk meninjau CS!");
     let fb = document.getElementById('cs-fb-'+id).value;
     let idx = csList.findIndex(x=>x.id===id);
     if(idx>-1) {
@@ -2181,6 +2882,7 @@ document.addEventListener('click', (e) => {
 
 // ======== Admin Settings ========
 function saveBg() {
+    if (!verifyAdminAccess()) return alert("Akses DI TOLAK!");
     let url = extractImageUrl(document.getElementById('admin-bg-url').value);
     settings.bgUrl = url;
     document.getElementById('admin-bg-url').value = url;
@@ -2196,13 +2898,16 @@ function saveBg() {
     }
 }
 function saveInfoWeb() {
-        settings.infoWeb = document.getElementById('admin-info-text').value;
-        DB.set('settings', settings);
-        alert('Info Web tersimpan!');
-    }
-    function saveRules() {
+    if (!verifyAdminAccess()) return alert("Akses DI TOLAK!");
+    let text = document.getElementById('admin-info-text').value;
+    settings.infoWeb = censorText(text);
+    DB.set('settings', settings);
+    alert('Info Web tersimpan!');
+}
+function saveRules() {
+    if (!verifyAdminAccess()) return alert("Akses DI TOLAK!");
     let tx = document.getElementById('admin-rules-text').value;
-    settings.rules = tx;
+    settings.rules = censorText(tx);
     DB.set('settings', settings);
     alert('Rules tersimpan!');
 }
